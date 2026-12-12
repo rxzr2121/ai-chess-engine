@@ -1,5 +1,15 @@
+import os
+
 import pygame
 import chess
+
+# Piece images live in assets/pieces, next to this file
+PIECE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "pieces")
+
+
+def load_piece(name):
+    return pygame.image.load(os.path.join(PIECE_DIR, name))
+
 
 # Initialize pygame
 pygame.init()
@@ -18,46 +28,47 @@ board = chess.Board()
 
 # Load images for chess pieces
 piece_images = {
-    (chess.PAWN, chess.WHITE): pygame.image.load("White_Pawn.png"),
-    (chess.ROOK, chess.WHITE): pygame.image.load("White_Rook.png"),
-    (chess.KNIGHT, chess.WHITE): pygame.image.load("White_Knight.png"),
-    (chess.BISHOP, chess.WHITE): pygame.image.load("White_Bishop.png"),
-    (chess.QUEEN, chess.WHITE): pygame.image.load("White_Queen.png"),
-    (chess.KING, chess.WHITE): pygame.image.load("White_King.png"),
-    (chess.PAWN, chess.BLACK): pygame.image.load("Black_Pawn.png"),
-    (chess.ROOK, chess.BLACK): pygame.image.load("Black_Rook.png"),
-    (chess.KNIGHT, chess.BLACK): pygame.image.load("Black_Knight.png"),
-    (chess.BISHOP, chess.BLACK): pygame.image.load("Black_Bishop.png"),
-    (chess.QUEEN, chess.BLACK): pygame.image.load("Black_Queen.png"),
-    (chess.KING, chess.BLACK): pygame.image.load("Black_King.png"),
+    (chess.PAWN, chess.WHITE): load_piece("White_Pawn.png"),
+    (chess.ROOK, chess.WHITE): load_piece("White_Rook.png"),
+    (chess.KNIGHT, chess.WHITE): load_piece("White_Knight.png"),
+    (chess.BISHOP, chess.WHITE): load_piece("White_Bishop.png"),
+    (chess.QUEEN, chess.WHITE): load_piece("White_Queen.png"),
+    (chess.KING, chess.WHITE): load_piece("White_King.png"),
+    (chess.PAWN, chess.BLACK): load_piece("Black_Pawn.png"),
+    (chess.ROOK, chess.BLACK): load_piece("Black_Rook.png"),
+    (chess.KNIGHT, chess.BLACK): load_piece("Black_Knight.png"),
+    (chess.BISHOP, chess.BLACK): load_piece("Black_Bishop.png"),
+    (chess.QUEEN, chess.BLACK): load_piece("Black_Queen.png"),
+    (chess.KING, chess.BLACK): load_piece("Black_King.png"),
 }
 
-# Create a piece_value dictionary
+# Piece values in centipawns (1 pawn = 100), on the same scale as the
+# piece-square tables below so material and position are weighed fairly
 piece_value = {
-    chess.PAWN: 1,
-    chess.ROOK: 5,
-    chess.KNIGHT: 3,
-    chess.BISHOP: 3,
-    chess.QUEEN: 9,
-    chess.KING: 100,
+    chess.PAWN: 100,
+    chess.ROOK: 500,
+    chess.KNIGHT: 320,
+    chess.BISHOP: 330,
+    chess.QUEEN: 900,
+    chess.KING: 20000,
 }
 
 # Initialize the screen
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-pygame.display.set_caption("Chess Game")
+pygame.display.set_caption("AI Chess Engine")
 
 # Variables to track selected piece and target square
 selected_piece = None
 
-# Define an enhanced evaluation function with a simplified piece-square table
+# Evaluate the position from White's point of view:
+# positive = good for White, negative = good for Black
 def evaluate_board(board):
     score = 0
     for square in chess.SQUARES:
         piece = board.piece_at(square)
         if piece is not None:
-            value = piece_value[piece.piece_type]
+            value = piece_value[piece.piece_type] + get_piece_square_value(piece, square, piece.color)
             score += value if piece.color == chess.WHITE else -value
-            score += get_piece_square_value(piece, square, piece.color)
     return score
 
 # Define a function to get a simplified piece square value
@@ -126,12 +137,21 @@ def get_piece_square_value(piece, square, color):
         ],
     }
 
-    index = square if color == chess.WHITE else 63 - square
+    # The tables are written from White's side with rank 8 on the top row,
+    # but python-chess numbers squares from a1 (0) to h8 (63).
+    # So White's squares are flipped vertically and Black's are used as-is.
+    index = chess.square_mirror(square) if color == chess.WHITE else square
     return piece_square_table[piece.piece_type][index]
 
 # Define the Alpha-Beta pruning algorithm
 def alphabeta(board, depth, alpha, beta, maximizing_player):
-    if depth == 0 or board.is_game_over():
+    if board.is_checkmate():
+        # The side to move is mated; prefer faster mates (higher depth left)
+        mate_score = 100000 + depth
+        return -mate_score if board.turn == chess.WHITE else mate_score
+    if board.is_game_over():
+        return 0  # stalemate or other draw
+    if depth == 0:
         return evaluate_board(board)
 
     legal_moves = list(board.legal_moves)
@@ -159,17 +179,22 @@ def alphabeta(board, depth, alpha, beta, maximizing_player):
         return min_eval
 
 # Define a function to find the best move using Alpha-Beta pruning
+# White looks for the highest score, Black for the lowest
 def find_best_move(board, depth):
+    maximizing = board.turn == chess.WHITE
     best_move = None
-    max_eval = float('-inf')
-    legal_moves = list(board.legal_moves)
-    for move in legal_moves:
+    best_eval = float('-inf') if maximizing else float('inf')
+    alpha, beta = float('-inf'), float('inf')
+    for move in board.legal_moves:
         board.push(move)
-        eval = alphabeta(board, depth - 1, float('-inf'), float('inf'), False)
+        eval = alphabeta(board, depth - 1, alpha, beta, not maximizing)
         board.pop()
-        if eval > max_eval:
-            max_eval = eval
-            best_move = move
+        if maximizing and eval > best_eval:
+            best_eval, best_move = eval, move
+            alpha = max(alpha, eval)
+        elif not maximizing and eval < best_eval:
+            best_eval, best_move = eval, move
+            beta = min(beta, eval)
     return best_move
 
 # Game loop
@@ -200,13 +225,7 @@ while running:
                     move.promotion = chess.QUEEN
 
                 if move in board.legal_moves:
-                    board.push(move)
-
-                    # Check for pawn promotion again after the move is pushed
-                    if move.promotion == chess.QUEEN:
-                        # Correct the color of the promoted piece
-                        new_piece = chess.Piece(chess.QUEEN, not board.turn)  # Switch color
-                        board.set_piece_at(square, new_piece)
+                    board.push(move)  # python-chess places the promoted queen itself
 
                     # Make the AI move for black
                     if not board.is_game_over():
