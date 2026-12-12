@@ -6,6 +6,12 @@ scoring positions by material and piece placement.
 
 ![Game screenshot](docs/screenshot.png)
 
+## About this project
+
+I built this in 2023–2024 in high school, as one of my first larger programming projects. I'm not an advanced programmer, and I had a lot of help: I learned from tutorials, guides and other sources and adapted ideas and code from them. My part was putting those pieces together into one working game and understanding how they fit, from drawing the board to how the AI searches and scores positions.
+
+In 2026 I published it here. While preparing it I had help from an AI assistant to fix bugs in the AI's evaluation and move search and to make the piece images. The original version is the first commit.
+
 ## Features
 
 - Full chess rules (castling, en passant, promotion, check, checkmate, stalemate) via [python-chess](https://python-chess.readthedocs.io/)
