@@ -36,7 +36,7 @@ The engine runs the search for each legal move and plays the one with the best s
 Requires Python 3.9+.
 
 ```bash
-git clone https://github.com/<your-username>/ai-chess-engine.git
+git clone https://github.com/rxzr2121/ai-chess-engine.git
 cd ai-chess-engine
 pip install -r requirements.txt
 python main.py
